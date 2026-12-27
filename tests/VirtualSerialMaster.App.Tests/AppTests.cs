@@ -239,6 +239,29 @@ public sealed class AppTests : IDisposable
     }
 
     [AvaloniaFact]
+    public async Task ARadioThatNeverAnswers_IsNotShownAsConnected()
+    {
+        var main = Create(e => Icom(e, 1));
+        await main.AddCommand.ExecuteAsync(null);
+        var device = main.Devices[0];
+        Assert.True(await Until(() => { main.Refresh(); return device.State == "Port open" && device.Clients[0].State == "Free"; }));
+
+        _platform.Radio.Silent = true;
+        using var app = new TestClient(_platform.Ports["COM20"].OpenApp(), new FramingConfig());
+        for (var i = 0; i < 3; i++)
+            await app.App.WriteAsync(Frames.CiV(1, i));
+        Assert.True(await Until(() => { main.Refresh(); return device.State == "No answer"; }));
+        Assert.Equal(Health.Waiting, device.Health);
+        Assert.Contains("COM7 is open, but nothing on it answers", device.Problem);
+
+        _platform.Radio.Silent = false;
+        await app.App.WriteAsync(Frames.CiV(1, 9));
+        Assert.True(await Until(() => { main.Refresh(); return device.State == "Connected"; }));
+        Assert.Null(device.Problem);
+        await main.StopAllAsync();
+    }
+
+    [AvaloniaFact]
     public async Task AStoppedRadio_StaysStoppedNextTime()
     {
         var main = Create(e => Icom(e, 1));

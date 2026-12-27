@@ -74,6 +74,10 @@ public sealed partial class DeviceViewModel : ObservableObject
     private readonly MainViewModel _owner;
     private MappingEngine? _engine;
 
+    // Commands in a row without an answer before the card says so.
+    private const int SilentAfter = 3;
+    private long _replies, _timeoutsAtLastReply;
+
     public DeviceViewModel(MappingConfig config, IPlatform platform, MainViewModel owner)
     {
         Config = config;
@@ -112,6 +116,7 @@ public sealed partial class DeviceViewModel : ObservableObject
         if (_engine != null)
             return;
         _engine = new MappingEngine(Config, _platform.CreateDevice(Config.Device), _platform.CreateClients());
+        (_replies, _timeoutsAtLastReply) = (0, 0);
         _engine.Traffic += _owner.Monitor.Record;
         _engine.Start();
         IsRunning = true;
@@ -140,8 +145,22 @@ public sealed partial class DeviceViewModel : ObservableObject
                 client.Update(null);
             return;
         }
-        (Health, State) = status.IsConnected ? (Health.Good, "Connected") : (Health.Waiting, "Waiting for the radio");
-        Problem = status.LastError;
+        var replies = status.Clients.Sum(c => c.Replies);
+        var timeouts = status.Clients.Sum(c => c.Timeouts);
+        if (replies != _replies)
+            (_replies, _timeoutsAtLastReply) = (replies, timeouts);
+        var isSilent = status.IsConnected && timeouts - _timeoutsAtLastReply >= SilentAfter;
+        // An open port proves nothing about what is on the other end of it.
+        (Health, State) = status switch
+        {
+            { IsConnected: false } => (Health.Waiting, "Waiting for the radio"),
+            _ when isSilent => (Health.Waiting, "No answer"),
+            { BytesFromDevice: 0 } => (Health.Good, "Port open"),
+            _ => (Health.Good, "Connected"),
+        };
+        Problem = isSilent
+            ? $"{Config.Device.Port} is open, but nothing on it answers. Check that this is the radio's port, that the radio is on, and that the baud rate and address match."
+            : status.LastError;
         foreach (var (client, i) in Clients.Select((c, i) => (c, i)))
             client.Update(status.Clients[i]);
     }
