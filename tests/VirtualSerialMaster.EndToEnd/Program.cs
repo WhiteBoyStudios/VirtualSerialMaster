@@ -2,26 +2,33 @@
 // Tests the splitter through real Windows COM ports, without a radio. The simulated radio holds the far end of one
 // more virtual port, which the engine opens as if it were the physical device. Each client is a separate process.
 //
-//   vsm-e2e run <radio port> <first client port> [frames per client]     e.g. vsm-e2e run COM50 COM40 2000
+//   vsm-e2e run <radio port> <first client port> [frames per client] [clients, 1 to 10]     e.g. vsm-e2e run COM50 COM40 2000 10
 //
-// The eleven ports must already exist, and must all be virtual-com ports: anything else is refused.
+// The ports must already exist, and must all be virtual-com ports: anything else is refused.
 using System.Diagnostics;
 using System.Text;
 using Vcns.VirtualCom;
 using VirtualSerialMaster.Core;
 using VirtualSerialMaster.Windows;
 
-if (args is ["client", var clientPort, var clientId, var clientCount, var clientProtocol, var clientMode])
-    return await ClientAsync(clientPort, int.Parse(clientId), int.Parse(clientCount), clientProtocol == "civ", clientMode);
+if (args is ["client", var clientPort, var clientId, var clientCount, var clientProtocol, var clientMode, var clientTotal])
+    return await ClientAsync(clientPort, int.Parse(clientId), int.Parse(clientCount), clientProtocol == "civ", clientMode, int.Parse(clientTotal));
 if (args is not ["run", var radioPort, var firstPort, .. var rest])
 {
-    Console.Error.WriteLine("vsm-e2e run <radio port> <first client port> [frames per client]");
+    Console.Error.WriteLine("vsm-e2e run <radio port> <first client port> [frames per client] [clients, 1 to 10]");
     return 2;
 }
 
 var count = rest.Length > 0 ? int.Parse(rest[0]) : 2000;
+var clientsWanted = rest.Length > 1 ? int.Parse(rest[1]) : 10;
+if (clientsWanted is < 1 or > 10)
+{
+    Console.Error.WriteLine("Choose 1 to 10 clients.");
+    return 2;
+}
+var victimCount = Math.Min(3, clientsWanted - 1);
 var first = int.Parse(firstPort[3..]);
-var ports = Enumerable.Range(first, 10).Select(n => $"COM{n}").ToArray();
+var ports = Enumerable.Range(first, clientsWanted).Select(n => $"COM{n}").ToArray();
 foreach (var port in ports.Append(radioPort))
 {
     if (!VirtualComDevices.List().Any(p => string.Equals(p.PortName, port, StringComparison.OrdinalIgnoreCase) && p.IsRunning))
@@ -34,35 +41,36 @@ foreach (var port in ports.Append(radioPort))
 var failures = 0;
 foreach (var civ in new[] { true, false })
 {
-    await TestAsync($"arbitrated {(civ ? "CI-V" : "CAT ;")}: 10 processes", civ, SharingMode.Arbitrated, async rig =>
+    await TestAsync($"arbitrated {(civ ? "CI-V" : "CAT ;")}: {clientsWanted} processes", civ, SharingMode.Arbitrated, async rig =>
     {
-        var results = await Task.WhenAll(rig.StartClients(Enumerable.Range(0, 10), count, "ask").Select(FinishAsync));
+        var results = await Task.WhenAll(rig.StartClients(Enumerable.Range(0, clientsWanted), count, "ask").Select(FinishAsync));
         rig.Check(results.All(r => r.Code == 0), string.Join("; ", results.Where(r => r.Code != 0).Select(r => r.Output)));
-        rig.Check(rig.Radio.Frames == 10 * count, $"the radio got {rig.Radio.Frames} of {10 * count} frames");
+        rig.Check(rig.Radio.Frames == clientsWanted * count, $"the radio got {rig.Radio.Frames} of {clientsWanted * count} frames");
     });
-    await TestAsync($"broadcast {(civ ? "CI-V" : "CAT ;")}: 10 processes", civ, SharingMode.Broadcast, async rig =>
+    await TestAsync($"broadcast {(civ ? "CI-V" : "CAT ;")}: {clientsWanted} processes", civ, SharingMode.Broadcast, async rig =>
     {
         var each = Math.Min(count, 500);
-        var results = await Task.WhenAll(rig.StartClients(Enumerable.Range(0, 10), each, "broadcast").Select(FinishAsync));
+        var results = await Task.WhenAll(rig.StartClients(Enumerable.Range(0, clientsWanted), each, "broadcast").Select(FinishAsync));
         rig.Check(results.All(r => r.Code == 0), string.Join("; ", results.Where(r => r.Code != 0).Select(r => r.Output)));
-        rig.Check(rig.Radio.Frames == 10 * each, $"the radio got {rig.Radio.Frames} of {10 * each} frames");
+        rig.Check(rig.Radio.Frames == clientsWanted * each, $"the radio got {rig.Radio.Frames} of {clientsWanted * each} frames");
     });
 }
-await TestAsync("kill 3 of 10 processes mid-transfer", true, SharingMode.Arbitrated, async rig =>
+if (victimCount > 0)
+    await TestAsync($"kill {victimCount} of {clientsWanted} processes mid-transfer", true, SharingMode.Arbitrated, async rig =>
 {
-    var victims = rig.StartClients(Enumerable.Range(0, 3), int.MaxValue, "ask").ToList();
-    var survivors = rig.StartClients(Enumerable.Range(3, 7), count, "ask").ToList();
+    var victims = rig.StartClients(Enumerable.Range(0, victimCount), int.MaxValue, "ask").ToList();
+    var survivors = rig.StartClients(Enumerable.Range(victimCount, clientsWanted - victimCount), count, "ask").ToList();
     rig.Check(await UntilAsync(() => rig.Engine.GetStatus().Clients.All(c => c.Replies > 20)), "not every client got going");
     rig.Check(survivors.All(p => !p.HasExited), "the survivors finished before the kill");
     victims.ForEach(p => p.Kill());
     var results = await Task.WhenAll(survivors.Select(FinishAsync));
     rig.Check(results.All(r => r.Code == 0), string.Join("; ", results.Where(r => r.Code != 0).Select(r => r.Output)));
-    var again = await Task.WhenAll(rig.StartClients(Enumerable.Range(0, 3), 50, "ask").Select(FinishAsync));
+    var again = await Task.WhenAll(rig.StartClients(Enumerable.Range(0, victimCount), 50, "ask").Select(FinishAsync));
     rig.Check(again.All(r => r.Code == 0), "a killed client's port didn't work again");
 });
-await TestAsync("device lost and found while 10 processes stay open", true, SharingMode.Arbitrated, async rig =>
+await TestAsync("device lost and found while the clients stay open", true, SharingMode.Arbitrated, async rig =>
 {
-    var clients = rig.StartClients(Enumerable.Range(0, 10), count, "retry").ToList();
+    var clients = rig.StartClients(Enumerable.Range(0, clientsWanted), count, "retry").ToList();
     rig.Check(await UntilAsync(() => rig.Engine.GetStatus().Clients.All(c => c.Replies > 20)), "not every client got going");
     rig.Device.Unplug();
     rig.Check(await UntilAsync(() => !rig.Engine.IsConnected), "the loss wasn't noticed");
@@ -137,7 +145,7 @@ static async Task<(int Code, string Output)> FinishAsync(Process process)
 }
 
 // A separate program with its own settings: 4800 baud and both lines on, which must make no difference to anyone.
-static async Task<int> ClientAsync(string port, int id, int count, bool civ, string mode)
+static async Task<int> ClientAsync(string port, int id, int count, bool civ, string mode, int clients)
 {
     try
     {
@@ -165,13 +173,13 @@ static async Task<int> ClientAsync(string port, int id, int count, bool civ, str
 
         if (mode == "broadcast")
         {
-            await Task.Delay(3000); // Until all ten processes have their ports open.
+            await Task.Delay(3000); // Until all the processes have their ports open.
             var writing = Task.Run(async () =>
             {
                 for (var i = 0; i < count; i++)
                     await connection.WriteAsync(Protocol.Request(civ, id, i), default);
             });
-            var expected = Enumerable.Range(0, 10).SelectMany(c => Enumerable.Range(0, count).Select(i => Convert.ToHexString(Protocol.Reply(civ, Protocol.Request(civ, c, i))))).ToHashSet();
+            var expected = Enumerable.Range(0, clients).SelectMany(c => Enumerable.Range(0, count).Select(i => Convert.ToHexString(Protocol.Reply(civ, Protocol.Request(civ, c, i))))).ToHashSet();
             while (expected.Count > 0)
             {
                 var frame = await NextAsync(20000) ?? throw new TimeoutException($"{expected.Count} frames never came");
@@ -318,7 +326,7 @@ internal sealed record Rig(MappingEngine Engine, Radio Radio, PluggableDevice De
     }
 
     public IEnumerable<Process> StartClients(IEnumerable<int> ids, int count, string mode) => ids.Select(id => Process.Start(
-        new ProcessStartInfo(Environment.ProcessPath!, ["client", Ports[id], id.ToString(), count.ToString(), CiV ? "civ" : "cat", mode])
+        new ProcessStartInfo(Environment.ProcessPath!, ["client", Ports[id], id.ToString(), count.ToString(), CiV ? "civ" : "cat", mode, Ports.Length.ToString()])
         {
             RedirectStandardOutput = true,
             UseShellExecute = false,

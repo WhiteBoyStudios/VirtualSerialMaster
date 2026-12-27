@@ -1,9 +1,9 @@
 # VirtualSerialMaster
 
-Shares one physical serial device, such as a ham radio, between up to ten Windows programs. Each program opens its
-own virtual COM port. The splitter sends whole commands to the device one at a time, so commands never mix.
+Shares one physical serial device, such as a ham radio, between Windows programs. You choose how many virtual
+COM ports each device gets, from 1 to 10, and each program opens its own. The splitter sends whole commands to the device one at a time, so commands never mix.
 
-**Status: 0.1, engine and command line only.** The engine passes its tests against a simulated radio. It has not yet
+**Status: 0.1.1, engine and command line only.** The engine passes its tests against a simulated radio. It has not yet
 been run through real Windows COM ports or with a real radio. There is no desktop app or installer yet.
 
 ## What it does
@@ -26,13 +26,15 @@ been run through real Windows COM ports or with a real radio. There is no deskto
 
 ## Use
 
-    vsm example > config.json           An example with an IC-7300MK2 and an IC-7100. Edit the port numbers.
+    vsm add config.json IC-7300MK2 COM7 115200 COM20 3      Share COM7 as 3 ports: COM20 to COM22
+    vsm add config.json IC-7100 COM4 19200 COM30 2          Share COM4 as 2 ports: COM30 and COM31
     vsm check config.json
     vsm install-driver vcnsvcom.inf     Administrator, once
     vsm create-ports config.json        Administrator, once
     vsm run config.json                 Add --monitor to see all traffic
 
-`vsm remove-ports config.json` removes the virtual ports again.
+The last number is how many virtual ports to make, from 1 to 10. To change it later, run the same `add` command with
+another number, then `create-ports` again. `vsm remove-ports config.json` removes the virtual ports.
 
 ### Settings worth knowing
 
@@ -60,10 +62,10 @@ Needs the .NET 10 SDK.
     dotnet build
     dotnet test tests/VirtualSerialMaster.Core.Tests
 
-`tests/VirtualSerialMaster.EndToEnd` tests through real COM ports with ten separate processes and a simulated radio.
-It needs eleven virtual-com ports and refuses any other kind, so it can't reach a real radio:
+`tests/VirtualSerialMaster.EndToEnd` tests through real COM ports with separate processes and a simulated radio.
+It needs one virtual-com port per client plus one for the radio, and refuses any other kind, so it can't reach a real radio:
 
-    vsm-e2e run COM50 COM40 2000
+    vsm-e2e run COM50 COM40 2000 10     Radio port, first client port, commands per client, clients (1 to 10)
 
 ## Licence
 

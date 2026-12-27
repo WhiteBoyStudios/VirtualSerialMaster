@@ -130,6 +130,20 @@ public sealed class EngineTests
         rig.AssertRadioSawOnlyWholeFrames();
     }
 
+    public static TheoryData<int> EveryPortCount => [.. Enumerable.Range(1, MappingConfig.MaxClients)];
+
+    [Theory]
+    [MemberData(nameof(EveryPortCount))]
+    public async Task AnyNumberOfPortsFromOneToTen_Works(int ports)
+    {
+        await using var rig = await Rig.StartAsync(Config(CiV, clients: ports), new FakeRadio(true));
+        Assert.Equal(ports, rig.Engine.GetStatus().Clients.Count);
+        var clients = await Task.WhenAll(Enumerable.Range(0, ports).Select(i => rig.OpenAsync(i)));
+        await Task.WhenAll(clients.Select((c, i) => AskAsync(c, true, i, 100)));
+        Assert.Equal(ports * 100, rig.Radio.FramesReceived);
+        rig.AssertRadioSawOnlyWholeFrames();
+    }
+
     [Fact]
     public async Task UnsolicitedFrames_ReachEveryone_AndAreNotTakenForReplies()
     {
