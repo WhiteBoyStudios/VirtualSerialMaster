@@ -38,5 +38,5 @@ A driver you compiled still has to be signed, which is what the script does.
 ## Making a release
 
 1. Change `Version` in `Directory.Build.props` and the status in `README.md`, and commit.
-2. Push a tag with the same version, such as `v0.3.0`.
-3. GitHub builds and tests it, and makes a draft release. Read it, then publish it.
+2. On GitHub, open **Actions**, choose **Build**, and choose **Run workflow** on `main`.
+3. GitHub builds and tests it, and makes a draft release. Write its notes, then publish it.
