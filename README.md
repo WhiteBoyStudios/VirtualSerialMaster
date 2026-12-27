@@ -3,7 +3,7 @@
 Shares one physical serial device, such as a ham radio, between Windows programs. You choose how many virtual
 COM ports each device gets, from 1 to 10, and each program opens its own. The splitter sends whole commands to the device one at a time, so commands never mix.
 
-**Status: 0.1.2, engine and command line only.** Version 0.1.1 passed its tests through real Windows COM ports with a
+**Status: 0.1.3, engine and command line only.** Version 0.1.1 passed its tests through real Windows COM ports with a
 simulated radio. No real radio has answered through it yet. There is no desktop app or installer yet.
 
 ## What it does

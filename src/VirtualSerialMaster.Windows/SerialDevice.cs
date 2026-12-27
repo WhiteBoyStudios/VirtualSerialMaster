@@ -58,11 +58,12 @@ public sealed class SerialDevice : IDeviceFactory
                 dcb.Flags |= FlagOutX | FlagInX;
             Check(SetCommState(handle, ref dcb), config.Port, "apply the settings");
 
-            // A read returns as soon as there is any data, and otherwise keeps waiting. A write is given up by the
-            // driver itself: a USB device that takes no data would otherwise hold it, and then the port, for ever.
+            // A read returns as soon as there is any data. Both reads and writes are ended by the driver itself after a
+            // while, so nothing is ever left waiting in it: with Icom's USB driver, a request that was still waiting
+            // when the port closed never ended, and kept the port in use until the radio was unplugged.
             var timeouts = new CommTimeouts
             {
-                ReadInterval = uint.MaxValue, ReadMultiplier = uint.MaxValue, ReadConstant = uint.MaxValue - 1,
+                ReadInterval = uint.MaxValue, ReadMultiplier = uint.MaxValue, ReadConstant = ReadTimeoutMs,
                 WriteConstant = WriteTimeoutMs,
             };
             Check(SetCommTimeouts(handle, ref timeouts), config.Port, "apply the timeouts");
@@ -84,15 +85,45 @@ public sealed class SerialDevice : IDeviceFactory
 
     private sealed class Connection(SafeFileHandle handle, DeviceConfig config) : IDeviceConnection
     {
-        private int _disposed;
+        private int _disposed, _busy;
         private readonly FileStream _stream = new(handle, FileAccess.ReadWrite, bufferSize: 0, isAsync: true);
 
-        public ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancel) => _stream.ReadAsync(buffer, cancel);
+        public async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancel)
+        {
+            while (true)
+            {
+                cancel.ThrowIfCancellationRequested();
+                int count;
+                var clock = Stopwatch.StartNew();
+                Interlocked.Increment(ref _busy);
+                try
+                {
+                    ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) == 1, this);
+                    // Not cancelled part-way, for the reason given above. It ends by itself soon enough.
+                    count = await _stream.ReadAsync(buffer, CancellationToken.None).ConfigureAwait(false);
+                }
+                finally { Interlocked.Decrement(ref _busy); }
+
+                if (count > 0)
+                    return count;
+                if (clock.ElapsedMilliseconds < ReadTimeoutMs / 2)
+                {
+                    CheckHealth(); // Ended early without data: is the device still there?
+                    await Task.Delay(20, cancel).ConfigureAwait(false);
+                }
+            }
+        }
 
         public async ValueTask WriteAsync(ReadOnlyMemory<byte> data, CancellationToken cancel)
         {
             var clock = Stopwatch.StartNew();
-            await _stream.WriteAsync(data, cancel).ConfigureAwait(false);
+            Interlocked.Increment(ref _busy);
+            try
+            {
+                ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) == 1, this);
+                await _stream.WriteAsync(data, CancellationToken.None).ConfigureAwait(false);
+            }
+            finally { Interlocked.Decrement(ref _busy); }
             // Windows reports a write that timed out as a success with fewer bytes, which the stream doesn't pass on.
             if (clock.ElapsedMilliseconds >= WriteTimeoutMs - 100)
                 throw new TimeoutException($"{config.Port}: the device isn't accepting data.");
@@ -111,9 +142,11 @@ public sealed class SerialDevice : IDeviceFactory
         {
             if (Interlocked.Exchange(ref _disposed, 1) == 1)
                 return;
-            // Closing waits for the driver to finish what is outstanding, so that is abandoned first.
-            PurgeComm(handle, PurgeAll);
-            CancelIoEx(handle, 0);
+            if (!SpinWait.SpinUntil(() => Volatile.Read(ref _busy) == 0, (int)WriteTimeoutMs + 500))
+            {
+                PurgeComm(handle, PurgeAll); // The driver ignored its own time limits. This is the last resort.
+                CancelIoEx(handle, 0);
+            }
             _stream.Dispose();
         }
     }
@@ -123,7 +156,7 @@ public sealed class SerialDevice : IDeviceFactory
     private const uint FlagRtsEnable = 0x1000, FlagRtsHandshake = 0x2000;
     private const uint SetRts = 3, ClearRts = 4, SetDtr = 5, ClearDtr = 6;
     private const uint PurgeAll = 0xF; // Abort and clear, both directions.
-    private const uint WriteTimeoutMs = 2000;
+    private const uint ReadTimeoutMs = 200, WriteTimeoutMs = 2000;
 
     [StructLayout(LayoutKind.Sequential)]
     private struct Dcb
