@@ -38,6 +38,19 @@ jobs:
           & $vsm add ports.json Spare COM61 19200 COM50 1; if ($LASTEXITCODE) { exit 1 }
           & $vsm create-ports ports.json; if ($LASTEXITCODE) { exit 1 }
           dotnet run --project tests/VirtualSerialMaster.EndToEnd -- run COM50 COM40 1000 10
+      - name: Start the app
+        run: |
+          # Shares the same ports, with a virtual port standing in for the radio, and must still be up after 15 seconds.
+          New-Item -ItemType Directory "$env:APPDATA/VirtualSerialMaster" -Force | Out-Null
+          & ./out/VirtualSerialMaster/vsm.exe add "$env:APPDATA/VirtualSerialMaster/config.json" Radio COM50 19200 COM40 3
+          if ($LASTEXITCODE) { exit 1 }
+          $app = Start-Process ./out/VirtualSerialMaster/VirtualSerialMaster.exe -PassThru
+          Start-Sleep 15
+          $app.Refresh()
+          if ($app.HasExited) { throw "The app closed with code $($app.ExitCode)." }
+          if (-not $app.MainWindowHandle) { throw 'The app has no window.' }
+          Write-Host "Running with the window '$($app.MainWindowTitle)'."
+          Stop-Process $app; $app.WaitForExit()
       - name: Remove the driver
         if: always()
         shell: powershell
