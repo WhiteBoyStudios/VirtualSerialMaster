@@ -23,7 +23,8 @@ been tested. Try transmitting into a dummy load first.
 
 You need 64-bit (x64) Windows 10 version 1809 or later, or Windows 11, and to be an administrator of the PC.
 
-1. Download the zip from the [release folder](release) and unzip it, or [build it yourself](docs/building.md).
+1. Download the `win-x64.zip` from the [latest release](https://github.com/WhiteBoyStudios/VirtualSerialMaster/releases/latest)
+   and unzip it, or [build it yourself](docs/building.md).
 2. [Set up the driver](docs/driver-setup.md), once. Read that page first: it makes Windows trust a certificate that is
    made on your PC.
 3. Start `VirtualSerialMaster.exe`. The programs aren't signed, so Windows may warn about a downloaded copy.
