@@ -1,10 +1,13 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/VirtualSerialMaster.App/VirtualSerialMaster.App.csproj" />
     <Project Path="src/VirtualSerialMaster.Cli/VirtualSerialMaster.Cli.csproj" />
     <Project Path="src/VirtualSerialMaster.Core/VirtualSerialMaster.Core.csproj" />
+    <Project Path="src/VirtualSerialMaster.Desktop/VirtualSerialMaster.Desktop.csproj" />
     <Project Path="src/VirtualSerialMaster.Windows/VirtualSerialMaster.Windows.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/VirtualSerialMaster.App.Tests/VirtualSerialMaster.App.Tests.csproj" />
     <Project Path="tests/VirtualSerialMaster.Core.Tests/VirtualSerialMaster.Core.Tests.csproj" />
     <Project Path="tests/VirtualSerialMaster.EndToEnd/VirtualSerialMaster.EndToEnd.csproj" />
   </Folder>

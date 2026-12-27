@@ -3,8 +3,9 @@
 Shares one physical serial device, such as a ham radio, between Windows programs. You choose how many virtual
 COM ports each device gets, from 1 to 10, and each program opens its own. The splitter sends whole commands to the device one at a time, so commands never mix.
 
-**Status: 0.1.3, engine and command line only.** Version 0.1.1 passed its tests through real Windows COM ports with a
-simulated radio. No real radio has answered through it yet. There is no desktop app or installer yet.
+**Status: 0.2.0, for early testing.** The engine has shared a real Icom IC-7300MK2 between Ham Radio Deluxe and WSJT-X
+for a few minutes with no errors or timeouts. Transmitting, other radios and long runs are untested. The desktop app is
+new and has only been tested with a simulated radio. There is no installer yet.
 
 ## What it does
 
@@ -26,15 +27,25 @@ simulated radio. No real radio has answered through it yet. There is no desktop 
 
 ## Use
 
+Start `VirtualSerialMaster.exe`, choose **Add a radio**, pick the radio's port and how many virtual ports you want, from
+1 to 10. Windows asks for administrator permission if a port has to be added. Then set each program to its own virtual
+port. Nothing else may use the radio's own port, including another splitter such as VSPE.
+
+- The CI-V address in your programs must match the radio's.
+- Set PTT to CAT. The programs' DTR and RTS are ignored unless you change that.
+- Closing the window leaves sharing on, with an icon in the notification area. Use **Exit and stop sharing** there to stop.
+- Your radios are saved in `%AppData%\VirtualSerialMaster`.
+
+### Command line
+
+`vsm.exe` does the same without a window. Don't run both for the same radio.
+
     vsm add config.json IC-7300MK2 COM7 115200 COM20 3      Share COM7 as 3 ports: COM20 to COM22
-    vsm add config.json IC-7100 COM4 19200 COM30 2          Share COM4 as 2 ports: COM30 and COM31
-    vsm check config.json
     vsm install-driver vcnsvcom.inf     Administrator, once
     vsm create-ports config.json        Administrator, once
     vsm run config.json                 Add --monitor to see all traffic
 
-The last number is how many virtual ports to make, from 1 to 10. To change it later, run the same `add` command with
-another number, then `create-ports` again. `vsm remove-ports config.json` removes the virtual ports.
+The last number of `add` is how many virtual ports to make, from 1 to 10. `vsm remove-ports config.json` removes them.
 
 ### Settings worth knowing
 
@@ -67,6 +78,7 @@ Needs the .NET 10 SDK.
 
     dotnet build
     dotnet test tests/VirtualSerialMaster.Core.Tests
+    dotnet test tests/VirtualSerialMaster.App.Tests
 
 `tests/VirtualSerialMaster.EndToEnd` tests through real COM ports with separate processes and a simulated radio.
 It needs one virtual-com port per client plus one for the radio, and refuses any other kind, so it can't reach a real radio:
@@ -76,3 +88,4 @@ It needs one virtual-com port per client plus one for the radio, and refuses any
 ## Licence
 
 [Artistic License 2.0](LICENSE), except `third_party/virtual-com`, which is under the Microsoft Public License.
+The app also uses the packages in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).

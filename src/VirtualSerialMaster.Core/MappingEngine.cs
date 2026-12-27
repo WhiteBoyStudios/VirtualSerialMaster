@@ -202,6 +202,9 @@ public sealed class MappingEngine : IAsyncDisposable
             if (request.Client.Config.Echo)
                 request.Client.Deliver(request.Data);
 
+            // Before writing, or a quick reply would show up in the monitor ahead of its command.
+            Report(TrafficKind.ToDevice, request.Client.Config.Port, request.Data);
+
             using (var limit = CancellationTokenSource.CreateLinkedTokenSource(cancel))
             {
                 limit.CancelAfter(Config.DeviceWriteTimeoutMs);
@@ -218,7 +221,6 @@ public sealed class MappingEngine : IAsyncDisposable
             }
             Interlocked.Add(ref _toDevice, request.Data.Length);
             Interlocked.Increment(ref request.Client.Sent);
-            Report(TrafficKind.ToDevice, request.Client.Config.Port, request.Data);
 
             if (exchange != null)
                 await WaitForReplyAsync(exchange, cancel).ConfigureAwait(false);

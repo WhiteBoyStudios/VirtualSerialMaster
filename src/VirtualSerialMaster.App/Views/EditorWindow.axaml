@@ -1,0 +1,92 @@
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:vm="using:VirtualSerialMaster.App.ViewModels"
+        x:Class="VirtualSerialMaster.App.Views.EditorWindow" x:DataType="vm:EditorViewModel" Title="{Binding Title}"
+        Width="640" Height="680" MinWidth="560" MinHeight="420" WindowStartupLocation="CenterOwner" ShowInTaskbar="False" Background="{DynamicResource PageBrush}">
+  <Window.Styles>
+    <Style Selector="ComboBox"><Setter Property="HorizontalAlignment" Value="Stretch" /></Style>
+    <Style Selector="Grid.fields > TextBlock"><Setter Property="VerticalAlignment" Value="Center" /></Style>
+  </Window.Styles>
+  <DockPanel>
+    <Border DockPanel.Dock="Bottom" Padding="20,12" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0">
+      <DockPanel>
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+          <Button Content="Cancel" IsCancel="True" Command="{Binding CancelCommand}" />
+          <Button Classes="accent" Content="Save" IsDefault="True" Command="{Binding SaveCommand}" />
+        </StackPanel>
+        <TextBlock Classes="waiting" Text="{Binding Problem}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,16,0" />
+      </DockPanel>
+    </Border>
+    <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+      <StackPanel Margin="20" Spacing="16">
+        <Border Classes="card">
+          <Grid Classes="fields" ColumnDefinitions="170,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="10">
+            <TextBlock Text="Name" />
+            <TextBox Name="NameBox" Grid.Column="1" Text="{Binding Name}" Watermark="Such as IC-7300MK2" />
+            <TextBlock Grid.Row="1" Text="Radio's port" />
+            <StackPanel Grid.Row="1" Grid.Column="1" Spacing="4">
+              <ComboBox ItemsSource="{Binding DevicePorts}" SelectedItem="{Binding DevicePort}" PlaceholderText="Choose a port" />
+              <TextBlock Classes="waiting" Text="No free serial ports found. Is the radio plugged in and switched on?" TextWrapping="Wrap" IsVisible="{Binding HasNoPorts}" />
+            </StackPanel>
+            <TextBlock Grid.Row="2" Text="Baud rate" />
+            <ComboBox Grid.Row="2" Grid.Column="1" ItemsSource="{Binding BaudRates}" SelectedItem="{Binding BaudRate}" />
+            <TextBlock Grid.Row="3" Text="Command format" />
+            <ComboBox Grid.Row="3" Grid.Column="1" ItemsSource="{Binding Formats}" SelectedItem="{Binding Format}" />
+            <TextBlock Grid.Row="4" Text="Ending" IsVisible="{Binding IsCustom}" />
+            <TextBox Grid.Row="4" Grid.Column="1" Text="{Binding CustomEnding}" Watermark="Text, or \r, \n or \x03" IsVisible="{Binding IsCustom}" />
+            <TextBlock Grid.Row="4" Text="Pause in milliseconds" IsVisible="{Binding IsPause}" />
+            <NumericUpDown Grid.Row="4" Grid.Column="1" Value="{Binding PauseMs}" Minimum="1" Maximum="5000" Increment="5" FormatString="0" IsVisible="{Binding IsPause}" />
+          </Grid>
+        </Border>
+
+        <Border Classes="card">
+          <StackPanel Spacing="12">
+            <Grid Classes="fields" ColumnDefinitions="170,*">
+              <TextBlock Text="Virtual ports (1 to 10)" />
+              <NumericUpDown Name="PortCountBox" Grid.Column="1" Value="{Binding PortCount}" Minimum="1" Maximum="10" Increment="1" FormatString="0" HorizontalAlignment="Left" Width="140" />
+            </Grid>
+            <TextBlock Classes="muted" TextWrapping="Wrap" Text="Each program needs its own port. Windows asks for administrator permission if a port has to be added." />
+            <Grid ColumnDefinitions="110,*,130" ColumnSpacing="10">
+              <TextBlock Classes="head" Text="Port" />
+              <TextBlock Classes="head" Grid.Column="1" Text="The program's DTR and RTS" />
+              <TextBlock Classes="head" Grid.Column="2" Text="Repeat commands" />
+            </Grid>
+            <ItemsControl ItemsSource="{Binding Clients}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:ClientEditViewModel">
+                  <Grid ColumnDefinitions="110,*,130" ColumnSpacing="10" Margin="0,0,0,6">
+                    <TextBox Text="{Binding Port}" AutomationProperties.Name="Virtual port" />
+                    <ComboBox Grid.Column="1" ItemsSource="{Binding LineChoices}" SelectedItem="{Binding Lines}" AutomationProperties.Name="DTR and RTS" />
+                    <CheckBox Grid.Column="2" Content="Echo" IsChecked="{Binding Echo}" ToolTip.Tip="Send each command back to the program. Only for programs that expect a CI-V echo." />
+                  </Grid>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <TextBlock Classes="muted" TextWrapping="Wrap" Text="Many radios can transmit when DTR or RTS turns on, so leave these on Ignore and set your programs to key the radio by CAT." />
+          </StackPanel>
+        </Border>
+
+        <Expander Header="More options" HorizontalAlignment="Stretch">
+          <Grid Classes="fields" ColumnDefinitions="170,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="10">
+            <TextBlock Text="Replies" />
+            <ComboBox Grid.Column="1" ItemsSource="{Binding Modes}" SelectedItem="{Binding Mode}" />
+            <CheckBox Grid.Row="1" Grid.Column="1" Content="Also show replies to the other programs" IsChecked="{Binding RepliesToAll}" />
+            <TextBlock Grid.Row="2" Text="Reply time limit (ms)" />
+            <NumericUpDown Grid.Row="2" Grid.Column="1" Value="{Binding ReplyTimeoutMs}" Minimum="20" Maximum="10000" Increment="50" FormatString="0" />
+            <TextBlock Grid.Row="3" Text="Data bits" />
+            <ComboBox Grid.Row="3" Grid.Column="1" ItemsSource="{Binding DataBitChoices}" SelectedItem="{Binding DataBits}" />
+            <TextBlock Grid.Row="4" Text="Parity" />
+            <ComboBox Grid.Row="4" Grid.Column="1" ItemsSource="{Binding Parities}" SelectedItem="{Binding Parity}" />
+            <TextBlock Grid.Row="5" Text="Stop bits" />
+            <ComboBox Grid.Row="5" Grid.Column="1" ItemsSource="{Binding StopBitChoices}" SelectedItem="{Binding StopBits}" />
+            <TextBlock Grid.Row="6" Text="Flow control" />
+            <ComboBox Grid.Row="6" Grid.Column="1" ItemsSource="{Binding Flows}" SelectedItem="{Binding Flow}" />
+            <StackPanel Grid.Row="7" Grid.ColumnSpan="2" Spacing="4">
+              <CheckBox Content="Keep the radio's DTR on" IsChecked="{Binding IdleDtr}" />
+              <CheckBox Content="Keep the radio's RTS on" IsChecked="{Binding IdleRts}" />
+              <TextBlock Classes="waiting" TextWrapping="Wrap" Text="These can make a radio transmit. Turn one on only if your radio or cable needs it and no radio menu uses it for PTT or keying." />
+            </StackPanel>
+          </Grid>
+        </Expander>
+      </StackPanel>
+    </ScrollViewer>
+  </DockPanel>
+</Window>

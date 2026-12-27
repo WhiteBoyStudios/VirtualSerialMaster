@@ -1,0 +1,146 @@
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:VirtualSerialMaster.App.ViewModels" xmlns:v="using:VirtualSerialMaster.App.Views"
+        x:Class="VirtualSerialMaster.App.Views.MainWindow" x:DataType="vm:MainViewModel"
+        Title="VirtualSerialMaster" Icon="avares://VirtualSerialMaster.App/Assets/icon.ico"
+        Width="940" Height="640" MinWidth="760" MinHeight="420" Background="{DynamicResource PageBrush}">
+  <DockPanel>
+    <Border DockPanel.Dock="Top" Background="{DynamicResource NoticeBrush}" Padding="16,10" IsVisible="{Binding Message, Converter={x:Static ObjectConverters.IsNotNull}}">
+      <DockPanel>
+        <Button DockPanel.Dock="Right" Content="Dismiss" Command="{Binding DismissMessageCommand}" VerticalAlignment="Top" Margin="12,0,0,0" />
+        <TextBlock Text="{Binding Message}" TextWrapping="Wrap" VerticalAlignment="Center" />
+      </DockPanel>
+    </Border>
+    <TabControl Margin="12,8">
+
+      <TabItem Header="Radios">
+        <DockPanel Margin="4,12">
+          <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+            <Button DockPanel.Dock="Right" Classes="accent" Content="Add a radio" Command="{Binding AddCommand}" />
+            <TextBlock Classes="muted" VerticalAlignment="Center" TextWrapping="Wrap" Text="Connect each program to one virtual port, not to the radio's own port." />
+          </DockPanel>
+          <Border DockPanel.Dock="Top" Classes="card" IsVisible="{Binding HasNoDevices}" Padding="32">
+            <StackPanel Spacing="8" HorizontalAlignment="Center">
+              <TextBlock Classes="title" Text="No radios yet" HorizontalAlignment="Center" />
+              <TextBlock Classes="muted" Text="Add a radio to share its COM port between up to 10 programs." HorizontalAlignment="Center" />
+            </StackPanel>
+          </Border>
+          <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+            <ItemsControl ItemsSource="{Binding Devices}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:DeviceViewModel">
+                  <Border Classes="card" Margin="0,0,0,12">
+                    <StackPanel Spacing="12">
+                      <DockPanel>
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8" VerticalAlignment="Top">
+                          <Button Content="{Binding StartStopText}" Command="{Binding StartStopCommand}" />
+                          <Button Content="Change" Command="{Binding EditCommand}" />
+                          <Button Content="Remove" Command="{Binding RemoveCommand}" />
+                        </StackPanel>
+                        <StackPanel Spacing="4">
+                          <StackPanel Orientation="Horizontal" Spacing="10">
+                            <TextBlock Classes="title" Text="{Binding Name}" />
+                            <Ellipse Classes="health" Classes.good="{Binding Health, Converter={x:Static v:HealthIs.Good}}" Classes.wait="{Binding Health, Converter={x:Static v:HealthIs.Waiting}}" VerticalAlignment="Center" />
+                            <TextBlock Text="{Binding State}" VerticalAlignment="Center" />
+                          </StackPanel>
+                          <TextBlock Classes="muted" Text="{Binding Summary}" TextWrapping="Wrap" />
+                          <TextBlock Classes="waiting" Text="{Binding Problem}" TextWrapping="Wrap" IsVisible="{Binding Problem, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                        </StackPanel>
+                      </DockPanel>
+                      <StackPanel>
+                        <Grid ColumnDefinitions="80,*,110,80,90,90,80,90" Margin="0,0,0,4">
+                          <TextBlock Classes="head" Text="Port" />
+                          <TextBlock Classes="head" Grid.Column="1" Text="Status" />
+                          <TextBlock Classes="head" Grid.Column="2" Text="DTR and RTS" />
+                          <TextBlock Classes="head number" Grid.Column="3" Text="Commands" />
+                          <TextBlock Classes="head number" Grid.Column="4" Text="To radio" />
+                          <TextBlock Classes="head number" Grid.Column="5" Text="To program" />
+                          <TextBlock Classes="head number" Grid.Column="6" Text="Timeouts" />
+                          <TextBlock Classes="head number" Grid.Column="7" Text="Dropped" />
+                        </Grid>
+                        <ItemsControl ItemsSource="{Binding Clients}">
+                          <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:ClientRowViewModel">
+                              <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0" Padding="0,7" Background="Transparent" ToolTip.Tip="{Binding Problem}">
+                                <Grid ColumnDefinitions="80,*,110,80,90,90,80,90">
+                                  <TextBlock Text="{Binding Port}" FontWeight="SemiBold" />
+                                  <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                                    <Ellipse Classes="health" Classes.good="{Binding Health, Converter={x:Static v:HealthIs.Good}}" Classes.wait="{Binding Health, Converter={x:Static v:HealthIs.Waiting}}" VerticalAlignment="Center" />
+                                    <TextBlock Text="{Binding State}" />
+                                    <TextBlock Classes="muted" Text="active" IsVisible="{Binding IsActive}" />
+                                  </StackPanel>
+                                  <TextBlock Classes="muted" Grid.Column="2" Text="{Binding Lines}" />
+                                  <TextBlock Classes="number" Grid.Column="3" Text="{Binding Sent, StringFormat=N0}" />
+                                  <TextBlock Classes="number" Grid.Column="4" Text="{Binding BytesOut}" />
+                                  <TextBlock Classes="number" Grid.Column="5" Text="{Binding BytesIn}" />
+                                  <TextBlock Classes="number" Classes.waiting="{Binding Timeouts}" Grid.Column="6" Text="{Binding Timeouts, StringFormat=N0}" />
+                                  <TextBlock Classes="number" Classes.waiting="{Binding Dropped}" Grid.Column="7" Text="{Binding Dropped, StringFormat=N0}" />
+                                </Grid>
+                              </Border>
+                            </DataTemplate>
+                          </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                      </StackPanel>
+                    </StackPanel>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </ScrollViewer>
+        </DockPanel>
+      </TabItem>
+
+      <TabItem Header="Traffic">
+        <DockPanel Margin="4,12" DataContext="{Binding Monitor}">
+          <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="12" Margin="0,0,0,12">
+            <Button Classes="accent" Content="{Binding RecordText}" Command="{Binding ToggleRecordingCommand}" />
+            <Button Content="Clear" Command="{Binding ClearCommand}" />
+            <ComboBox ItemsSource="{Binding Ports}" SelectedItem="{Binding SelectedPort}" MinWidth="120" AutomationProperties.Name="Port to show" />
+            <CheckBox Content="Also show what each program receives" IsChecked="{Binding ShowDeliveries}" />
+          </StackPanel>
+          <Border Classes="card" Padding="0">
+            <Panel>
+              <TextBlock Classes="muted" Text="Start monitoring to see each command and reply." HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding IsEmpty}" />
+              <ListBox Name="TrafficList" ItemsSource="{Binding Lines}" Background="Transparent" IsVisible="{Binding !IsEmpty}">
+                <ListBox.Styles>
+                  <Style Selector="ListBoxItem"><Setter Property="Padding" Value="12,3" /></Style>
+                </ListBox.Styles>
+                <ListBox.ItemTemplate>
+                  <DataTemplate x:DataType="vm:MonitorLine">
+                    <Grid ColumnDefinitions="100,64,90,3*,2*">
+                      <TextBlock Classes="mono muted" Text="{Binding Time}" />
+                      <TextBlock Classes="mono" Grid.Column="1" Text="{Binding Port}" FontWeight="SemiBold" />
+                      <TextBlock Classes="mono muted" Grid.Column="2" Text="{Binding Direction}" />
+                      <TextBlock Classes="mono" Grid.Column="3" Text="{Binding Hex}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Hex}" />
+                      <TextBlock Classes="mono" Grid.Column="4" Text="{Binding Text}" TextTrimming="CharacterEllipsis" Margin="12,0,0,0" />
+                    </Grid>
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+            </Panel>
+          </Border>
+        </DockPanel>
+      </TabItem>
+
+      <TabItem Header="Settings">
+        <StackPanel Margin="4,12" Spacing="12" MaxWidth="620" HorizontalAlignment="Left">
+          <Border Classes="card">
+            <StackPanel Spacing="8">
+              <CheckBox Content="Start when I sign in to Windows" IsChecked="{Binding StartsWithWindows}" />
+              <CheckBox Content="Start hidden in the notification area" IsChecked="{Binding StartMinimized}" />
+              <CheckBox Content="Keep sharing in the notification area when I close the window" IsChecked="{Binding CloseToTray}" />
+            </StackPanel>
+          </Border>
+          <Border Classes="card">
+            <StackPanel Spacing="8">
+              <TextBlock Text="Your radios are saved automatically. You can also keep a copy in a file, or open one." TextWrapping="Wrap" />
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <Button Content="Open a file" Command="{Binding ImportCommand}" />
+                <Button Content="Save a copy" Command="{Binding ExportCommand}" />
+              </StackPanel>
+            </StackPanel>
+          </Border>
+        </StackPanel>
+      </TabItem>
+    </TabControl>
+  </DockPanel>
+</Window>
