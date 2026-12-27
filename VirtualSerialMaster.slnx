@@ -1,0 +1,15 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/VirtualSerialMaster.Cli/VirtualSerialMaster.Cli.csproj" />
+    <Project Path="src/VirtualSerialMaster.Core/VirtualSerialMaster.Core.csproj" />
+    <Project Path="src/VirtualSerialMaster.Windows/VirtualSerialMaster.Windows.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/VirtualSerialMaster.Core.Tests/VirtualSerialMaster.Core.Tests.csproj" />
+    <Project Path="tests/VirtualSerialMaster.EndToEnd/VirtualSerialMaster.EndToEnd.csproj" />
+  </Folder>
+  <Folder Name="/third_party/" />
+  <Folder Name="/third_party/virtual-com/">
+    <Project Path="third_party/virtual-com/Vcns.VirtualCom/Vcns.VirtualCom.csproj" />
+  </Folder>
+</Solution>
