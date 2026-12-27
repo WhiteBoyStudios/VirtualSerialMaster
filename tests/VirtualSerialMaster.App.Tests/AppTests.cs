@@ -175,6 +175,70 @@ public sealed class AppTests : IDisposable
     }
 
     [AvaloniaFact]
+    public async Task LeftoverPorts_AreOfferedForRemoval_AndChosenOnesStay()
+    {
+        _platform.Virtual.AddRange(["COM40", "COM41", "COM42", "COM100", "COM50"]);
+        var main = Create(e => Icom(e, 2));
+        await main.AddCommand.ExecuteAsync(null);
+        Assert.Contains("COM42, COM50 and COM100", main.UnusedPortsText);
+        var dialogs = (FakeDialogs)main.Dialogs!;
+
+        dialogs.Answer = false;
+        await main.RemoveUnusedPortsCommand.ExecuteAsync(null);
+        Assert.Equal(5, _platform.Virtual.Count);
+
+        dialogs.Answer = true;
+        _platform.NextFailure = new OperationCanceledException();
+        await main.RemoveUnusedPortsCommand.ExecuteAsync(null);
+        Assert.Contains("administrator permission", main.Message);
+        Assert.NotNull(main.UnusedPortsText);
+
+        _platform.NextFailure = null;
+        await main.RemoveUnusedPortsCommand.ExecuteAsync(null);
+        Assert.Equal(["COM40", "COM41"], _platform.Virtual);
+        Assert.Null(main.UnusedPortsText);
+        Assert.True(main.Devices[0].IsRunning);
+        await main.StopAllAsync();
+    }
+
+    [AvaloniaFact]
+    public async Task OpeningAFile_RemovesPortsTheOldRadiosUsed_AndAFailureKeepsThemSharing()
+    {
+        var count = 1;
+        var main = Create(e => Icom(e, count));
+        await main.AddCommand.ExecuteAsync(null);
+        ((FakeDialogs)main.Dialogs!).File = Path.Combine(_folder, "copy.json");
+        await main.ExportCommand.ExecuteAsync(null);
+        count = 3;
+        await main.EditAsync(main.Devices[0]);
+
+        _platform.NextFailure = new OperationCanceledException();
+        await main.ImportCommand.ExecuteAsync(null);
+        Assert.Equal(3, main.Devices.Single().Config.Clients.Count);
+        Assert.True(main.Devices[0].IsRunning);
+
+        _platform.NextFailure = null;
+        await main.ImportCommand.ExecuteAsync(null);
+        Assert.Equal(["COM20"], _platform.Virtual);
+        Assert.True(main.Devices.Single().IsRunning);
+        await main.StopAllAsync();
+    }
+
+    [AvaloniaFact]
+    public async Task ClosingTheWindow_IsExplainedOnce()
+    {
+        var main = Create();
+        var dialogs = (FakeDialogs)main.Dialogs!;
+        dialogs.Answer = false;
+        Assert.False(await main.ConfirmHideAsync());
+        dialogs.Answer = true;
+        Assert.True(await main.ConfirmHideAsync());
+        Assert.True(await Create().ConfirmHideAsync());
+        Assert.True(await main.ConfirmHideAsync());
+        Assert.Equal(2, dialogs.Asked.Count);
+    }
+
+    [AvaloniaFact]
     public async Task AStoppedRadio_StaysStoppedNextTime()
     {
         var main = Create(e => Icom(e, 1));
@@ -252,7 +316,7 @@ public sealed class AppTests : IDisposable
     [AvaloniaFact]
     public async Task TheWindows_ShowLiveStatusAndTraffic()
     {
-        _platform.Virtual.AddRange(["COM40", "COM41", "COM42"]);
+        _platform.Virtual.AddRange(["COM40", "COM41", "COM42", "COM43", "COM44"]);
         var main = Create(e => Icom(e, 3));
         await main.AddCommand.ExecuteAsync(null);
         var window = new MainWindow { DataContext = main };

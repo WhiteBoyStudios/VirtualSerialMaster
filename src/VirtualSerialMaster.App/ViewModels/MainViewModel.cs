@@ -43,6 +43,7 @@ public sealed partial class MainViewModel : ObservableObject
     public MonitorViewModel Monitor { get; } = new();
 
     [ObservableProperty] public partial bool HasNoDevices { get; set; }
+    [ObservableProperty] public partial string? UnusedPortsText { get; set; }
     [ObservableProperty] public partial string? Message { get; set; }
     [ObservableProperty] public partial string TrayText { get; set; } = "VirtualSerialMaster";
     [ObservableProperty] public partial bool CloseToTray { get; set; }
@@ -159,15 +160,65 @@ public sealed partial class MainViewModel : ObservableObject
         }
         catch (Exception e)
         {
-            Message = e is OperationCanceledException ? "Nothing was changed, because Windows wasn't given administrator permission." : $"That didn't work: {e.Message}";
+            Message = Explain(e, "That didn't work");
             if (wasRunning)
                 old?.Start();
         }
         finally { IsBusy = false; }
     }
 
+    /// <summary>This driver's ports that no radio here uses, for example left over from another setup.</summary>
+    private List<string> FindUnusedPorts()
+    {
+        try
+        {
+            return [.. _platform.GetVirtualPorts().Except(Devices.SelectMany(d => d.Config.Clients).Select(c => c.Port), StringComparer.OrdinalIgnoreCase)
+                .OrderBy(p => p.Length).ThenBy(p => p, StringComparer.OrdinalIgnoreCase)];
+        }
+        catch (Exception) { return []; } // Only a hint, so never a reason not to start.
+    }
+
+    private void ShowUnusedPorts()
+    {
+        var unused = FindUnusedPorts();
+        UnusedPortsText = unused.Count == 0 ? null : $"No radio here uses {Join(unused)}.";
+    }
+
+    [RelayCommand]
+    private async Task RemoveUnusedPortsAsync()
+    {
+        if (IsBusy || Dialogs == null)
+            return;
+        var unused = FindUnusedPorts();
+        if (unused.Count > 0 && await Dialogs.ConfirmAsync("Remove unused virtual ports?", $"{Join(unused)} will be removed from Windows. Close any program that uses {(unused.Count == 1 ? "it" : "them")} first.", "Remove"))
+        {
+            IsBusy = true;
+            Message = null;
+            try { await _platform.ChangeVirtualPortsAsync([], unused); }
+            catch (Exception e) { Message = Explain(e, "That didn't work"); }
+            finally { IsBusy = false; }
+        }
+        ShowUnusedPorts();
+    }
+
+    /// <summary>The first time, explains that closing the window doesn't stop sharing. False if the user would rather leave it open.</summary>
+    public async Task<bool> ConfirmHideAsync()
+    {
+        if (_settings.ToldAboutTray || Dialogs == null)
+            return true;
+        if (!await Dialogs.ConfirmAsync("Sharing will continue", "Your radios stay shared while the window is closed. To open it again, click the VirtualSerialMaster icon near the clock, or start the program again. To stop sharing, right-click the icon and choose Exit and stop sharing.", "Close the window"))
+            return false;
+        _settings = _settings with { ToldAboutTray = true };
+        SaveSettings();
+        return true;
+    }
+
+    private static string Explain(Exception e, string otherwise) =>
+        e is OperationCanceledException ? "Nothing was changed, because Windows wasn't given administrator permission." : $"{otherwise}: {e.Message}";
+
     private void OnDevicesChanged()
     {
+        ShowUnusedPorts();
         HasNoDevices = Devices.Count == 0;
         Monitor.SetPorts(Devices.SelectMany(d => d.Config.Clients.Select(c => c.Port).Prepend(d.Config.Device.Port)));
     }
@@ -179,17 +230,24 @@ public sealed partial class MainViewModel : ObservableObject
     {
         if (IsBusy || Dialogs == null || await Dialogs.PickFileToOpenAsync() is not { } path)
             return;
+        List<DeviceViewModel> stopped = [];
         try
         {
             var config = SplitterConfig.Load(path);
-            if (Devices.Count > 0 && !await Dialogs.ConfirmAsync("Replace your radios?", "The radios in the file will replace the ones you have now.", "Replace"))
+            var existing = _platform.GetVirtualPorts();
+            var wanted = config.Mappings.SelectMany(m => m.Clients).Select(c => c.Port).ToList();
+            var create = wanted.Except(existing, StringComparer.OrdinalIgnoreCase).ToList();
+            var remove = Devices.SelectMany(d => d.Config.Clients).Select(c => c.Port).Except(wanted, StringComparer.OrdinalIgnoreCase).Intersect(existing, StringComparer.OrdinalIgnoreCase).ToList();
+            var ports = remove.Count == 0 ? "" : $" {Join(remove)} will be removed from Windows.";
+            if (Devices.Count > 0 && !await Dialogs.ConfirmAsync("Replace your radios?", $"The radios in the file will replace the ones you have now.{ports}", "Replace"))
                 return;
-            var missing = config.Mappings.SelectMany(m => m.Clients).Select(c => c.Port).Except(_platform.GetVirtualPorts(), StringComparer.OrdinalIgnoreCase).ToList();
             IsBusy = true;
-            if (missing.Count > 0)
-                await _platform.ChangeVirtualPortsAsync(missing, []);
-            _files.SaveConfig(config);
+            stopped = [.. Devices.Where(d => d.IsRunning)];
             await StopAllAsync();
+            if (create.Count + remove.Count > 0)
+                await _platform.ChangeVirtualPortsAsync(create, remove);
+            _files.SaveConfig(config);
+            stopped = [];
             Devices.Clear();
             foreach (var mapping in config.Mappings)
             {
@@ -203,7 +261,9 @@ public sealed partial class MainViewModel : ObservableObject
         }
         catch (Exception e)
         {
-            Message = e is OperationCanceledException ? "Nothing was changed, because Windows wasn't given administrator permission." : $"Couldn't open that file: {e.Message}";
+            Message = Explain(e, "Couldn't open that file");
+            foreach (var device in stopped)
+                device.Start();
         }
         finally { IsBusy = false; }
     }

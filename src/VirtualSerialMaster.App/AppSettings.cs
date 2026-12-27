@@ -9,6 +9,8 @@ public sealed record AppSettings
     /// <summary>Closing the window leaves the program sharing radios from the notification area.</summary>
     public bool CloseToTray { get; init; } = true;
     public bool StartMinimized { get; init; }
+    /// <summary>The user has been told where the program goes when its window closes.</summary>
+    public bool ToldAboutTray { get; init; }
     /// <summary>Names of radios the user has stopped. They stay stopped at the next start.</summary>
     public IReadOnlyList<string> Stopped { get; init; } = [];
 }

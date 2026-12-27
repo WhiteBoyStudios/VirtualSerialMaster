@@ -37,7 +37,7 @@ public sealed class App : Application
                     return;
                 e.Cancel = true;
                 if (main.CloseToTray)
-                    _window.Hide();
+                    _ = HideAsync(main);
                 else
                     _ = ExitAsync(desktop, main);
             };
@@ -64,6 +64,12 @@ public sealed class App : Application
         tray.Bind(TrayIcon.ToolTipTextProperty, new Binding(nameof(MainViewModel.TrayText)) { Source = main });
         tray.Clicked += (_, _) => ShowWindow();
         TrayIcon.SetIcons(this, [tray]);
+    }
+
+    private async Task HideAsync(MainViewModel main)
+    {
+        if (await main.ConfirmHideAsync() && !_exiting)
+            _window?.Hide();
     }
 
     private void ShowWindow()

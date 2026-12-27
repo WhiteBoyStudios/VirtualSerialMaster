@@ -3,7 +3,7 @@
 Shares one physical serial device, such as a ham radio, between Windows programs. You choose how many virtual
 COM ports each device gets, from 1 to 10, and each program opens its own. The splitter sends whole commands to the device one at a time, so commands never mix.
 
-**Status: 0.2.0, for early testing.** The engine has shared a real Icom IC-7300MK2 between Ham Radio Deluxe and WSJT-X
+**Status: 0.2.1, for early testing.** The engine has shared a real Icom IC-7300MK2 between Ham Radio Deluxe and WSJT-X
 for a few minutes with no errors or timeouts. Transmitting, other radios and long runs are untested. The desktop app is
 new and has only been tested with a simulated radio. There is no installer yet.
 
@@ -34,6 +34,8 @@ port. Nothing else may use the radio's own port, including another splitter such
 - The CI-V address in your programs must match the radio's.
 - Set PTT to CAT. The programs' DTR and RTS are ignored unless you change that.
 - Closing the window leaves sharing on, with an icon in the notification area. Use **Exit and stop sharing** there to stop.
+- Only the ports you choose stay. Lowering the number or removing a radio removes its extra ports, and **Remove unused
+  ports** appears if others are left over from an earlier setup.
 - Your radios are saved in `%AppData%\VirtualSerialMaster`.
 
 ### Command line
