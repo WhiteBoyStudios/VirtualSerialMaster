@@ -3,9 +3,9 @@
 Shares one physical serial device, such as a ham radio, between Windows programs. You choose how many virtual
 COM ports each device gets, from 1 to 10, and each program opens its own. The splitter sends whole commands to the device one at a time, so commands never mix.
 
-**Status: 0.2.2, for early testing.** The engine has shared a real Icom IC-7300MK2 between Ham Radio Deluxe and WSJT-X
-for a few minutes with no errors or timeouts. Transmitting, other radios and long runs are untested. The desktop app is
-new and has only been tested with a simulated radio. There is no installer yet.
+**Status: 0.3.0, for early testing.** It has shared two real radios at once: an Icom IC-7300MK2 with Ham Radio Deluxe,
+and an IC-7100 with a VARA-type modem program that keyed it by CAT. Long sessions, other radios and Windows 10 haven't
+been tested. Try transmitting into a dummy load first.
 
 ## What it does
 
@@ -19,15 +19,21 @@ new and has only been tested with a simulated radio. There is no installer yet.
 - **A stalled or killed program affects only itself.** Unfinished commands are thrown away.
 - **An unplugged device is reopened by itself.** Commands sent while it was away are dropped, not sent later.
 
-## Requirements
+## Install
 
-- Windows 10 version 1809 or later, or Windows 11, 64-bit x64
-- The [virtual-com](https://github.com/vcns/virtual-com) driver, version 1.0.3. Its releases are signed with a test
-  certificate for now, so Windows must be told to trust one. Read its documentation before doing that.
+You need 64-bit (x64) Windows 10 version 1809 or later, or Windows 11, and to be an administrator of the PC.
+
+1. Download the zip from [Releases](https://github.com/WhiteBoyStudios/VirtualSerialMaster/releases) and unzip it, or
+   [build it yourself](docs/building.md).
+2. [Set up the driver](docs/driver-setup.md), once. Read that page first: it makes Windows trust a certificate that is
+   made on your PC.
+3. Start `VirtualSerialMaster.exe`. The programs aren't signed, so Windows may warn about a downloaded copy.
+
+To remove it, run [Remove-Driver.ps1](docs/driver-setup.md#remove-it) and delete the folder.
 
 ## Use
 
-Start `VirtualSerialMaster.exe`, choose **Add a radio**, pick the radio's port and how many virtual ports you want, from
+Choose **Add a radio**, pick the radio's port and how many virtual ports you want, from
 1 to 10. Windows asks for administrator permission if a port has to be added. Then set each program to its own virtual
 port. Nothing else may use the radio's own port, including another splitter such as VSPE.
 
@@ -44,8 +50,7 @@ port. Nothing else may use the radio's own port, including another splitter such
 
 `vsm.exe` does the same without a window. Don't run both for the same radio.
 
-    vsm add config.json IC-7300MK2 COM7 115200 COM20 3      Share COM7 as 3 ports: COM20 to COM22
-    vsm install-driver vcnsvcom.inf     Administrator, once
+    vsm add config.json IC-7300MK2 COM7 19200 COM20 3      Share COM7 as 3 ports: COM20 to COM22
     vsm create-ports config.json        Administrator, once
     vsm run config.json                 Add --monitor to see all traffic
 
@@ -75,19 +80,6 @@ to transmit from them. If nothing in the radio's menu uses DTR (on Icom: USB SEN
   `replyTimeoutMs` each time. CI-V radios always answer, so they aren't affected.
 - If a CI-V reply arrives after its timeout while another program's command is waiting, a bare OK can be credited to
   the wrong program. Raise `replyTimeoutMs` if the timeout counter grows.
-
-## Build and test
-
-Needs the .NET 10 SDK.
-
-    dotnet build
-    dotnet test tests/VirtualSerialMaster.Core.Tests
-    dotnet test tests/VirtualSerialMaster.App.Tests
-
-`tests/VirtualSerialMaster.EndToEnd` tests through real COM ports with separate processes and a simulated radio.
-It needs one virtual-com port per client plus one for the radio, and refuses any other kind, so it can't reach a real radio:
-
-    vsm-e2e run COM50 COM40 2000 10     Radio port, first client port, commands per client, clients (1 to 10)
 
 ## Licence
 

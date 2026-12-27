@@ -16,6 +16,7 @@ const string usage = """
     vsm create-ports <config.json>      Create the configuration's virtual ports that don't exist yet.
     vsm remove-ports <config.json>      Remove the configuration's virtual ports.
     vsm remove-port <COMn>              Remove one virtual port.
+    vsm remove-all-ports                Remove every virtual port of the virtual-com driver.
     """;
 
 try
@@ -56,6 +57,14 @@ try
                 throw new InvalidDataException($"{port} is not a virtual port made by this driver.");
             VirtualComDevices.Remove(port);
             Console.WriteLine($"Removed {port}.");
+            return 0;
+        case ["remove-all-ports"]:
+            foreach (var port in VirtualComDevices.List())
+            {
+                // One whose installation was cut short may have no name yet.
+                VirtualComDevices.Remove(port.PortName ?? port.InstanceId);
+                Console.WriteLine($"Removed {port.PortName ?? port.InstanceId}.");
+            }
             return 0;
         default:
             Console.Error.WriteLine(usage);

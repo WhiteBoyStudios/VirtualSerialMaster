@@ -1,0 +1,75 @@
+# SPDX-License-Identifier: Artistic-2.0
+# Builds and tests every change, including the driver scripts and real virtual COM ports on a throwaway Windows PC.
+# Pushing a tag such as v0.3.0 also makes a draft release, for a person to read and publish.
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+      - name: Unit tests
+        run: |
+          dotnet test tests/VirtualSerialMaster.Core.Tests
+          if ($LASTEXITCODE) { exit 1 }
+          dotnet test tests/VirtualSerialMaster.App.Tests
+      - name: Package
+        run: ./build/Publish.ps1
+      - name: Set up the driver
+        shell: powershell
+        run: ./out/VirtualSerialMaster/driver/Install-Driver.ps1 -Yes
+      - name: Test through real COM ports
+        run: |
+          $vsm = './out/VirtualSerialMaster/vsm.exe'
+          & $vsm add ports.json Radio COM60 19200 COM40 10; if ($LASTEXITCODE) { exit 1 }
+          & $vsm add ports.json Spare COM61 19200 COM50 1; if ($LASTEXITCODE) { exit 1 }
+          & $vsm create-ports ports.json; if ($LASTEXITCODE) { exit 1 }
+          dotnet run --project tests/VirtualSerialMaster.EndToEnd -- run COM50 COM40 1000 10
+      - name: Remove the driver
+        if: always()
+        shell: powershell
+        run: |
+          ./out/VirtualSerialMaster/driver/Remove-Driver.ps1 -Yes
+          $left = @(Get-WindowsDriver -Online | Where-Object OriginalFileName -like '*vcnsvcom.inf').Count +
+            @(Get-ChildItem Cert:\LocalMachine\Root, Cert:\LocalMachine\TrustedPublisher | Where-Object Subject -like '*VirtualSerialMaster*').Count
+          if ($left) { throw "$left item(s) were left behind." }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: VirtualSerialMaster
+          path: out/*.zip
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: test
+    runs-on: windows-2025
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+      - name: Package and draft the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ./build/Publish.ps1
+          $version = $env:GITHUB_REF_NAME.TrimStart('v')
+          $zip = "out/VirtualSerialMaster-$version-win-x64.zip"
+          if (-not (Test-Path $zip)) { throw "The tag doesn't match the version in Directory.Build.props." }
+          "$((Get-FileHash $zip).Hash.ToLower())  $(Split-Path $zip -Leaf)" | Set-Content out/SHA256SUMS.txt
+          gh release create $env:GITHUB_REF_NAME $zip out/SHA256SUMS.txt --draft --generate-notes --title "VirtualSerialMaster $version"
