@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Artistic-2.0
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
 using VirtualSerialMaster.Core;
@@ -57,10 +58,15 @@ public sealed class SerialDevice : IDeviceFactory
                 dcb.Flags |= FlagOutX | FlagInX;
             Check(SetCommState(handle, ref dcb), config.Port, "apply the settings");
 
-            // A read returns as soon as there is any data, and otherwise keeps waiting.
-            var timeouts = new CommTimeouts { ReadInterval = uint.MaxValue, ReadMultiplier = uint.MaxValue, ReadConstant = uint.MaxValue - 1 };
+            // A read returns as soon as there is any data, and otherwise keeps waiting. A write is given up by the
+            // driver itself: a USB device that takes no data would otherwise hold it, and then the port, for ever.
+            var timeouts = new CommTimeouts
+            {
+                ReadInterval = uint.MaxValue, ReadMultiplier = uint.MaxValue, ReadConstant = uint.MaxValue - 1,
+                WriteConstant = WriteTimeoutMs,
+            };
             Check(SetCommTimeouts(handle, ref timeouts), config.Port, "apply the timeouts");
-            PurgeComm(handle, PurgeReceived);
+            PurgeComm(handle, PurgeAll);
             return new Connection(handle, config);
         }
         catch
@@ -78,11 +84,19 @@ public sealed class SerialDevice : IDeviceFactory
 
     private sealed class Connection(SafeFileHandle handle, DeviceConfig config) : IDeviceConnection
     {
+        private int _disposed;
         private readonly FileStream _stream = new(handle, FileAccess.ReadWrite, bufferSize: 0, isAsync: true);
 
         public ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancel) => _stream.ReadAsync(buffer, cancel);
 
-        public ValueTask WriteAsync(ReadOnlyMemory<byte> data, CancellationToken cancel) => _stream.WriteAsync(data, cancel);
+        public async ValueTask WriteAsync(ReadOnlyMemory<byte> data, CancellationToken cancel)
+        {
+            var clock = Stopwatch.StartNew();
+            await _stream.WriteAsync(data, cancel).ConfigureAwait(false);
+            // Windows reports a write that timed out as a success with fewer bytes, which the stream doesn't pass on.
+            if (clock.ElapsedMilliseconds >= WriteTimeoutMs - 100)
+                throw new TimeoutException($"{config.Port}: the device isn't accepting data.");
+        }
 
         public void SetLines(bool dtr, bool rts)
         {
@@ -93,14 +107,23 @@ public sealed class SerialDevice : IDeviceFactory
 
         public void CheckHealth() => Check(ClearCommError(handle, out _, 0), config.Port, "reach the device");
 
-        public void Dispose() => _stream.Dispose();
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref _disposed, 1) == 1)
+                return;
+            // Closing waits for the driver to finish what is outstanding, so that is abandoned first.
+            PurgeComm(handle, PurgeAll);
+            CancelIoEx(handle, 0);
+            _stream.Dispose();
+        }
     }
 
     private const uint GenericRead = 0x80000000, GenericWrite = 0x40000000, OpenExisting = 3, FileFlagOverlapped = 0x40000000;
     private const uint FlagBinary = 0x1, FlagParity = 0x2, FlagCtsFlow = 0x4, FlagDtrEnable = 0x10, FlagOutX = 0x100, FlagInX = 0x200;
     private const uint FlagRtsEnable = 0x1000, FlagRtsHandshake = 0x2000;
     private const uint SetRts = 3, ClearRts = 4, SetDtr = 5, ClearDtr = 6;
-    private const uint PurgeReceived = 0x8;
+    private const uint PurgeAll = 0xF; // Abort and clear, both directions.
+    private const uint WriteTimeoutMs = 2000;
 
     [StructLayout(LayoutKind.Sequential)]
     private struct Dcb
@@ -140,6 +163,8 @@ public sealed class SerialDevice : IDeviceFactory
     private static extern bool EscapeCommFunction(SafeFileHandle handle, uint function);
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern bool PurgeComm(SafeFileHandle handle, uint flags);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool CancelIoEx(SafeFileHandle handle, nint overlapped);
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern bool ClearCommError(SafeFileHandle handle, out uint errors, nint status);
 }

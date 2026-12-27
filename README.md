@@ -3,8 +3,8 @@
 Shares one physical serial device, such as a ham radio, between Windows programs. You choose how many virtual
 COM ports each device gets, from 1 to 10, and each program opens its own. The splitter sends whole commands to the device one at a time, so commands never mix.
 
-**Status: 0.1.1, engine and command line only.** The engine passes its tests against a simulated radio. It has not yet
-been run through real Windows COM ports or with a real radio. There is no desktop app or installer yet.
+**Status: 0.1.2, engine and command line only.** Version 0.1.1 passed its tests through real Windows COM ports with a
+simulated radio. No real radio has answered through it yet. There is no desktop app or installer yet.
 
 ## What it does
 
@@ -47,6 +47,12 @@ another number, then `create-ports` again. `vsm remove-ports config.json` remove
 | `clients[].lines` | `Ignore` | Or `Master`, or `OrCombined` |
 | `clients[].echo` | false | Repeat commands back, for programs that expect CI-V echo |
 | `suppressEcho` | CI-V only | Hide the device's own echo |
+
+### If the radio doesn't answer
+
+Some USB devices may not reply until the PC turns DTR on. The splitter keeps DTR and RTS off, because radios can be set
+to transmit from them. If nothing in the radio's menu uses DTR (on Icom: USB SEND and USB Keying), add
+`"idleDtr": true` to the `device` section.
 
 ### Known limits
 
